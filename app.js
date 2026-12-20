@@ -21,9 +21,9 @@ const TASK_ICONS = [
 const ALLOWED_ICON_IDS = TASK_ICONS.map(x => x.id);
 
 const MASCOTS = {
-  fox: { id: 'fox', label: 'Лисёнок', defaultName: 'Рыжик', artClass: 'atlas fox', theme: 'peach', pitch: 1.12, rate: 0.98 },
-  cat: { id: 'cat', label: 'Котёнок', defaultName: 'Пушок', artClass: 'cat', theme: 'sky', pitch: 1.0, rate: 0.94 },
-  owl: { id: 'owl', label: 'Совёнок', defaultName: 'Ух', artClass: 'owl', theme: 'mint', pitch: 0.9, rate: 0.9 }
+  fox: { id: 'fox', label: 'Лисёнок', defaultName: 'Рыжик', artClass: 'atlas fox', theme: 'peach', pitch: 1.24, rate: 1.03, preferredVoices: ['katya', 'google русский', 'alyona', 'milena'] },
+  cat: { id: 'cat', label: 'Котёнок', defaultName: 'Пушок', artClass: 'cat', theme: 'sky', pitch: 0.98, rate: 0.92, preferredVoices: ['elena', 'irina', 'milena', 'google русский'] },
+  owl: { id: 'owl', label: 'Совёнок', defaultName: 'Ух', artClass: 'owl', theme: 'mint', pitch: 0.78, rate: 0.87, preferredVoices: ['yuri', 'pavel', 'dmitry', 'artem', 'google русский', 'milena'] }
 };
 const CRAFTS = [
   { id: 'boat', name: 'Парусник', desc: 'Для бумажной речки', price: 12, artClass: 'atlas boat', ownedText: 'Плывёт по речке' },
@@ -216,7 +216,7 @@ function makeSeed() {
   const tomorrow = Math.min(6, TODAY_IDX + 1);
   const saturday = Math.max(TODAY_IDX, 5);
   return {
-    mascot: { type: 'fox', name: 'Рыжик', theme: 'peach', autoSpeak: false },
+    mascot: { type: 'fox', name: 'Рыжик', theme: 'peach', autoSpeak: false, voiceName: '' },
     tasks: [
       {
         id: 'craft-base',
@@ -333,7 +333,13 @@ function sanitizeState(raw) {
   const mType = raw.mascot && MASCOTS[raw.mascot.type] ? raw.mascot.type : 'fox';
   const mTheme = raw.mascot && ALLOWED_THEMES.includes(raw.mascot.theme) ? raw.mascot.theme : MASCOTS[mType].theme;
   const mName = raw.mascot && hasMeaningfulText(raw.mascot.name, 2, 1) ? String(raw.mascot.name).trim().slice(0, 18) : MASCOTS[mType].defaultName;
-  s.mascot = { type: mType, name: mName, theme: mTheme, autoSpeak: Boolean(raw.mascot && raw.mascot.autoSpeak) };
+  s.mascot = {
+    type: mType,
+    name: mName,
+    theme: mTheme,
+    autoSpeak: Boolean(raw.mascot && raw.mascot.autoSpeak),
+    voiceName: (raw.mascot && typeof raw.mascot.voiceName === 'string') ? raw.mascot.voiceName.slice(0, 80) : ''
+  };
 
   s.tasks = Array.isArray(raw.tasks) ? raw.tasks.filter(t => t && typeof t.id === 'string' && typeof t.name === 'string').map(t => ({
     id: t.id,
@@ -536,7 +542,45 @@ function celebrate() {
   }
 }
 
-/* ---------- Speech Synthesis (TTS) & Voice Recognition ---------- */
+/* ---------- Speech Synthesis (TTS), Animal Chimes & Voice Recognition ---------- */
+let audioCtx = null;
+function playMascotChime(type = state.mascot.type) {
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!audioCtx) audioCtx = new AC();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const tone = (freqStart, freqEnd, delay, dur, wave, vol) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freqStart, now + delay);
+      if (freqEnd !== freqStart) osc.frequency.exponentialRampToValueAtTime(freqEnd, now + delay + dur);
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.linearRampToValueAtTime(vol, now + delay + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur + 0.03);
+    };
+    if (type === 'fox') {
+      // Bright playful two-note chirp
+      tone(659, 784, 0, 0.11, 'triangle', 0.09);
+      tone(880, 1046, 0.09, 0.14, 'sine', 0.08);
+    } else if (type === 'cat') {
+      // Soft gentle meow-like chime
+      tone(587, 659, 0, 0.13, 'sine', 0.08);
+      tone(659, 440, 0.11, 0.2, 'sine', 0.07);
+    } else {
+      // Cozy soft owl hoot ("ух-ух")
+      tone(370, 330, 0, 0.15, 'triangle', 0.09);
+      tone(330, 277, 0.17, 0.22, 'triangle', 0.08);
+    }
+  } catch (_) {}
+}
+
 let cachedVoices = [];
 function refreshVoices() {
   if ('speechSynthesis' in window) {
@@ -547,12 +591,19 @@ if ('speechSynthesis' in window) {
   refreshVoices();
   try { window.speechSynthesis.onvoiceschanged = refreshVoices; } catch (_) {}
 }
-function pickRussianVoice() {
+function getRussianVoices() {
   if (!cachedVoices.length) refreshVoices();
-  const ru = cachedVoices.filter(v => /^ru\b/i.test(v.lang || ''));
+  return cachedVoices.filter(v => /^ru\b/i.test(v.lang || ''));
+}
+function pickRussianVoice(meta = mascotMeta()) {
+  const ru = getRussianVoices();
   if (!ru.length) return null;
-  const preferred = ['google русский', 'milena', 'katya', 'yuri', 'elena', 'irina', 'alyona', 'pavel'];
-  for (const name of preferred) {
+  if (state.mascot.voiceName) {
+    const manual = ru.find(v => v.name === state.mascot.voiceName);
+    if (manual) return manual;
+  }
+  const prefs = meta.preferredVoices || ['google русский', 'milena', 'katya', 'yuri'];
+  for (const name of prefs) {
     const found = ru.find(v => (v.name || '').toLowerCase().includes(name));
     if (found) return found;
   }
@@ -561,6 +612,7 @@ function pickRussianVoice() {
 function speakText(text) {
   const clean = String(text || '').trim();
   if (!clean) return;
+  playMascotChime(state.mascot.type);
   if (!('speechSynthesis' in window)) {
     toast('Озвучка не поддерживается в этом браузере');
     return;
@@ -570,12 +622,14 @@ function speakText(text) {
     const u = new SpeechSynthesisUtterance(clean);
     const meta = mascotMeta();
     u.lang = 'ru-RU';
-    const voice = pickRussianVoice();
+    const voice = pickRussianVoice(meta);
     if (voice) u.voice = voice;
     u.rate = meta.rate || 0.96;
     u.pitch = meta.pitch || 1.0;
     u.onerror = () => toast('Не удалось озвучить — проверь звук устройства');
-    window.speechSynthesis.speak(u);
+    setTimeout(() => {
+      try { window.speechSynthesis.speak(u); } catch (_) {}
+    }, 180);
     toast(`${meta.label} ${state.mascot.name} читает вслух…`);
   } catch (_) {
     toast('Не удалось включить озвучку');
@@ -1133,6 +1187,16 @@ function openMascotPicker(draftName = null, draftAutoSpeak = null) {
   const themes = ALLOWED_THEMES.map(th => `
     <button type="button" class="swatch sw-${th}" data-act="chooseTheme" data-theme="${th}" aria-pressed="${m.theme === th}" aria-label="Тема ${th}"></button>`).join('');
 
+  const ruVoices = getRussianVoices();
+  const voiceOpts = `<option value="" ${!m.voiceName ? 'selected' : ''}>Авто (характер ${esc(mascotGenitive(mascotMeta().label).toLowerCase())})</option>` +
+    ruVoices.map(v => `<option value="${esc(v.name)}" ${m.voiceName === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('');
+  const voiceSelectHtml = ruVoices.length > 0
+    ? `<label class="field">Голос в браузере
+         <select id="mascot-voice-inp" name="voiceName">${voiceOpts}</select>
+         ${ruVoices.length === 1 ? '<span class="small">Сейчас в системе 1 русский голос, поэтому зверьки отличаются звуком приветствия, темпом и тоном. В Chrome есть ещё «Google русский», а на Mac можно докачать Yuri / Katya в Настройках речи.</span>' : ''}
+       </label>`
+    : '';
+
   const testPhrase = `Привет! Я твой ${mascotMeta().label.toLowerCase()} ${shownName}. Вместе выберем первый шаг!`;
   const body = `<p class="small">Выбери напарника из бумаги, дай ему имя и подбери цвет карточки.</p>
     <div class="mascot-grid">${cards}</div>
@@ -1141,6 +1205,7 @@ function openMascotPicker(draftName = null, draftAutoSpeak = null) {
         <input id="mascot-name-inp" name="name" required minlength="2" maxlength="18" value="${esc(shownName)}" placeholder="Например, Рыжик">
       </label>
       <div class="field"><span>Цвет карточки</span><div class="theme-row">${themes}</div></div>
+      ${voiceSelectHtml}
       <label class="toggle-line">
         <span>Озвучивать подсказки вслух (для 1 класса)</span>
         <input id="mascot-speak-inp" type="checkbox" name="autoSpeak" ${shownSpeak ? 'checked' : ''} style="width:20px;height:20px">
@@ -2008,6 +2073,7 @@ document.addEventListener('submit', e => {
     }
     state.mascot.name = rawName.slice(0, 18);
     state.mascot.autoSpeak = fd.get('autoSpeak') === 'on';
+    state.mascot.voiceName = String(fd.get('voiceName') || '').slice(0, 80);
     persistAndRender();
     closeModal();
     toast(`Теперь с тобой ${state.mascot.name}!`);
