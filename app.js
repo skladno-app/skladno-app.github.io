@@ -21,9 +21,9 @@ const TASK_ICONS = [
 const ALLOWED_ICON_IDS = TASK_ICONS.map(x => x.id);
 
 const MASCOTS = {
-  fox: { id: 'fox', label: 'Лисёнок', defaultName: 'Рыжик', artClass: 'atlas fox', theme: 'peach', pitch: 1.24, rate: 1.03, preferredVoices: ['katya', 'google русский', 'alyona', 'milena'] },
-  cat: { id: 'cat', label: 'Котёнок', defaultName: 'Пушок', artClass: 'cat', theme: 'sky', pitch: 0.98, rate: 0.92, preferredVoices: ['elena', 'irina', 'milena', 'google русский'] },
-  owl: { id: 'owl', label: 'Совёнок', defaultName: 'Ух', artClass: 'owl', theme: 'mint', pitch: 0.78, rate: 0.87, preferredVoices: ['yuri', 'pavel', 'dmitry', 'artem', 'google русский', 'milena'] }
+  fox: { id: 'fox', label: 'Лисёнок', defaultName: 'Рыжик', artClass: 'atlas fox', theme: 'peach', pitch: 1.24, rate: 1.03, sound: 'assets/sounds/fox.mp3', soundClipSec: 1.85, soundVol: 0.72, soundBtn: 'Тяф!', preferredVoices: ['katya', 'google русский', 'alyona', 'milena'] },
+  cat: { id: 'cat', label: 'Котёнок', defaultName: 'Пушок', artClass: 'cat', theme: 'sky', pitch: 0.98, rate: 0.92, sound: 'assets/sounds/cat.mp3', soundClipSec: 1.6, soundVol: 0.85, soundBtn: 'Мяу!', preferredVoices: ['elena', 'irina', 'milena', 'google русский'] },
+  owl: { id: 'owl', label: 'Совёнок', defaultName: 'Ух', artClass: 'owl', theme: 'mint', pitch: 0.78, rate: 0.87, sound: 'assets/sounds/owl.mp3', soundClipSec: 2.3, soundVol: 0.8, soundBtn: 'Ух-ух!', preferredVoices: ['yuri', 'pavel', 'dmitry', 'artem', 'google русский', 'milena'] }
 };
 const CRAFTS = [
   { id: 'boat', name: 'Парусник', desc: 'Для бумажной речки', price: 12, artClass: 'atlas boat', ownedText: 'Плывёт по речке' },
@@ -542,9 +542,20 @@ function celebrate() {
   }
 }
 
-/* ---------- Speech Synthesis (TTS), Animal Chimes & Voice Recognition ---------- */
+/* ---------- Speech Synthesis (TTS), Real Animal Audio & Voice Recognition ---------- */
 let audioCtx = null;
-function playMascotChime(type = state.mascot.type) {
+let currentAnimalAudio = null;
+let animalFadeTimer = null;
+
+function stopAnimalSound() {
+  clearTimeout(animalFadeTimer);
+  if (currentAnimalAudio) {
+    try { currentAnimalAudio.pause(); currentAnimalAudio.currentTime = 0; } catch (_) {}
+    currentAnimalAudio = null;
+  }
+}
+
+function playSynthChime(type = state.mascot.type) {
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
@@ -566,19 +577,44 @@ function playMascotChime(type = state.mascot.type) {
       osc.stop(now + delay + dur + 0.03);
     };
     if (type === 'fox') {
-      // Bright playful two-note chirp
       tone(659, 784, 0, 0.11, 'triangle', 0.09);
       tone(880, 1046, 0.09, 0.14, 'sine', 0.08);
     } else if (type === 'cat') {
-      // Soft gentle meow-like chime
       tone(587, 659, 0, 0.13, 'sine', 0.08);
       tone(659, 440, 0.11, 0.2, 'sine', 0.07);
     } else {
-      // Cozy soft owl hoot ("ух-ух")
       tone(370, 330, 0, 0.15, 'triangle', 0.09);
       tone(330, 277, 0.17, 0.22, 'triangle', 0.08);
     }
   } catch (_) {}
+}
+
+function playMascotChime(type = state.mascot.type) {
+  stopAnimalSound();
+  const meta = MASCOTS[type] || MASCOTS.fox;
+  if (!meta.sound) { playSynthChime(type); return 200; }
+  try {
+    const a = new Audio(meta.sound);
+    currentAnimalAudio = a;
+    a.volume = meta.soundVol || 0.8;
+    const clipMs = Math.round((meta.soundClipSec || 1.8) * 1000);
+    const p = a.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => playSynthChime(type));
+    }
+    animalFadeTimer = setTimeout(() => {
+      if (currentAnimalAudio === a) {
+        try {
+          a.volume = Math.max(0.05, a.volume * 0.4);
+          setTimeout(() => { if (currentAnimalAudio === a) stopAnimalSound(); }, 180);
+        } catch (_) { stopAnimalSound(); }
+      }
+    }, Math.max(400, clipMs - 180));
+    return Math.min(clipMs, 1750);
+  } catch (_) {
+    playSynthChime(type);
+    return 200;
+  }
 }
 
 let cachedVoices = [];
@@ -612,9 +648,9 @@ function pickRussianVoice(meta = mascotMeta()) {
 function speakText(text) {
   const clean = String(text || '').trim();
   if (!clean) return;
-  playMascotChime(state.mascot.type);
+  const delayMs = playMascotChime(state.mascot.type) || 220;
   if (!('speechSynthesis' in window)) {
-    toast('Озвучка не поддерживается в этом браузере');
+    toast('Озвучка речи не поддерживается — проигран звук зверька');
     return;
   }
   try {
@@ -629,8 +665,8 @@ function speakText(text) {
     u.onerror = () => toast('Не удалось озвучить — проверь звук устройства');
     setTimeout(() => {
       try { window.speechSynthesis.speak(u); } catch (_) {}
-    }, 180);
-    toast(`${meta.label} ${state.mascot.name} читает вслух…`);
+    }, Math.min(delayMs, 950));
+    toast(`${meta.label} ${state.mascot.name}: ${meta.soundBtn}`);
   } catch (_) {
     toast('Не удалось включить озвучку');
   }
@@ -1067,6 +1103,8 @@ function openModal(title, body, viewKey = null) {
 }
 function closeModal() {
   stopTimerInterval();
+  stopLessonTimer();
+  stopAnimalSound();
   if (activeRec) { try { activeRec.stop(); } catch (_) {} activeRec = null; }
   if (dlg.open) dlg.close();
   modalView = null;
@@ -1211,7 +1249,8 @@ function openMascotPicker(draftName = null, draftAutoSpeak = null) {
         <input id="mascot-speak-inp" type="checkbox" name="autoSpeak" ${shownSpeak ? 'checked' : ''} style="width:20px;height:20px">
       </label>
       <div class="rowbuttons" style="margin-bottom:8px">
-        ${btn('speak', `${icon('speaker')}Послушать голос`, 'secondary', attr('text', testPhrase))}
+        ${btn('animalSound', `🔊 ${esc(mascotMeta().soundBtn)} (звук)`, 'secondary')}
+        ${btn('speak', `${icon('speaker')}Речь`, 'secondary', attr('text', testPhrase))}
       </div>
       <button type="submit" class="primary full">Сохранить напарника</button>
     </form>`;
@@ -1252,7 +1291,7 @@ function startFocusTimer(taskId, resumeFromPause = false, breakOnly = false) {
         toast('С возвращением к делу!');
       }
     } else {
-      toast(`Возвращаемся! Бонус +2 💎 — за паузу от ${MIN_BREAK_REWARD_SEC} сек`);
+      toast(`С возвращением! Для +2 💎 нужна пауза от ${MIN_BREAK_REWARD_SEC} сек`);
     }
     persistAndRender();
   } else if (breakOnly) {
@@ -1505,8 +1544,129 @@ function openCraft(cid) {
   openModal('Мастерская', body, 'craft');
 }
 
-/* ---------- 8. Interactive Lessons ---------- */
-function openLesson(num, frame = 0) {
+/* ---------- 8. Animated Story-Video Lessons ---------- */
+let lessonPlayer = { num: 0, frame: 0, playing: false, timerId: null };
+function stopLessonTimer() {
+  if (lessonPlayer.timerId) {
+    clearTimeout(lessonPlayer.timerId);
+    lessonPlayer.timerId = null;
+  }
+  lessonPlayer.playing = false;
+}
+function scheduleNextLessonFrame() {
+  if (lessonPlayer.timerId) clearTimeout(lessonPlayer.timerId);
+  if (!lessonPlayer.playing || modalView !== 'lesson') return;
+  if (lessonPlayer.frame >= 2) {
+    lessonPlayer.playing = false;
+    renderLessonModalContent();
+    return;
+  }
+  lessonPlayer.timerId = setTimeout(() => {
+    if (!lessonPlayer.playing || modalView !== 'lesson') return;
+    lessonPlayer.frame += 1;
+    renderLessonModalContent();
+    scheduleNextLessonFrame();
+  }, 4800);
+}
+function renderLessonStage(l, frame) {
+  let sky = '';
+  let body = '';
+  if (l.id === 0) {
+    if (frame === 0) {
+      body = `<div class="stage-cards">
+        <div class="stage-card"><b>🎒 Рюкзак</b><span>Завтра утром</span></div>
+        <div class="stage-actor">${mascotArt('')}</div>
+        <div class="stage-card"><b>🎨 Открытка</b><span>В воскресенье</span></div>
+      </div>`;
+    } else if (frame === 1) {
+      body = `<div class="stage-cards">
+        <div class="stage-card focus"><b>🎒 Сначала</b><span>Нужно завтра!</span></div>
+        <span class="stage-arrow">→</span>
+        <div class="stage-card dim"><b>🎨 В другой день</b><span>В субботу</span></div>
+      </div>`;
+    } else {
+      body = `<div class="stage-actor">${mascotArt('')}</div>`;
+    }
+  } else if (l.id === 1) {
+    sky = 'sky-water';
+    if (frame === 0) {
+      body = `<div class="stage-wave"></div><div class="stage-actor">${itemArt('atlas boat')}</div>`;
+    } else if (frame === 1) {
+      body = `<div class="stage-wave"></div>
+        <div class="stage-actor">${itemArt('atlas boat')}</div>
+        <div class="stage-steps">
+          <div class="stage-step">1. Корпус · 5 мин</div>
+          <div class="stage-step">2. Парус</div>
+          <div class="stage-step">3. Флаг</div>
+        </div>`;
+    } else {
+      body = `<div class="stage-wave"></div><div class="stage-actor">${itemArt('atlas boat')}</div><div class="stage-card focus"><b>Шаг 1?</b><span>Выбери ниже</span></div>`;
+    }
+  } else if (l.id === 2) {
+    sky = 'sky-sunset';
+    if (frame === 0) {
+      body = `<div class="stage-actor stage-lantern-glow">${itemArt('lantern')}</div><div class="stage-actor">${mascotArt('')}</div>`;
+    } else if (frame === 1) {
+      body = `<div class="stage-actor stage-lantern-glow">${itemArt('lantern')}</div><div class="stage-breath">Вдох<br>·<br>Выдох</div>`;
+    } else {
+      body = `<div class="stage-actor">${mascotArt('')}</div><div class="stage-card done-card"><b>Пауза 5 мин</b><span>Силы вернулись!</span></div>`;
+    }
+  } else {
+    sky = 'sky-breeze';
+    if (frame === 0) {
+      body = `<div class="stage-balloon">${itemArt('balloon')}</div>`;
+    } else if (frame === 1) {
+      body = `<div class="stage-cards">
+        <div class="stage-card done-card"><b>✓ Основа</b><span>Уже готова!</span></div>
+        <span class="stage-arrow">→</span>
+        <div class="stage-card focus"><b>Завтра</b><span>Докрасить</span></div>
+      </div>`;
+    } else {
+      body = `<div class="stage-balloon">${itemArt('balloon')}</div><div class="stage-card done-card"><b>Гибкий план</b><span>Без тревоги</span></div>`;
+    }
+  }
+  return `<div class="video-stage ${sky}">
+    <span class="stage-top-pill"><i class="rec-dot"></i>Мини-урок · сцена ${frame + 1}/3</span>
+    <span class="stage-sun"></span>
+    <span class="stage-cloud"></span>
+    <span class="stage-cloud c2"></span>
+    ${body}
+  </div>`;
+}
+function renderLessonModalContent() {
+  const { num, frame, playing } = lessonPlayer;
+  const l = LESSONS[num];
+  if (!l) return;
+  const frameText = l.frames[frame];
+  const segs = [0, 1, 2].map(i => {
+    const cls = i < frame ? 'past' : i === frame ? 'now' : '';
+    return `<span class="vt-seg ${cls}"><i></i></span>`;
+  }).join('');
+  const dots = [0, 1, 2].map(i => btn('lessonFrame', String(i + 1), `vc-dot ${i === frame ? 'on' : ''}`, attr('num', num) + attr('frame', i) + ` aria-label="Сцена ${i + 1}"`)).join('');
+
+  let body = `<div class="video-player ${playing ? '' : 'paused'}">
+    ${renderLessonStage(l, frame)}
+    <div class="video-sub">${esc(frameText)}</div>
+    <div class="video-timeline">${segs}</div>
+    <div class="video-controls">
+      <div class="vc-left">
+        ${btn('lessonPlayToggle', playing ? `${icon('pause')} Пауза` : `${icon('play')} Смотреть`, 'vc-btn')}
+        ${btn('speak', `${icon('speaker')}Озвучить`, 'vc-btn', attr('text', frameText))}
+      </div>
+      <div class="vc-dots">${dots}</div>
+    </div>
+  </div>`;
+
+  if (frame < 2) {
+    body += btn('lessonFrame', `Следующая сцена ${icon('arrow')}`, 'primary full', attr('num', num) + attr('frame', frame + 1));
+  } else {
+    body += `<p class="small" style="margin:2px 0 6px"><b>Вопрос по уроку:</b></p>
+      <div class="stack">${l.choices.map((ch, idx) => btn('lessonAnswer', esc(ch.label), 'choice', attr('num', num) + attr('right', ch.right ? '1' : '0') + attr('idx', idx))).join('')}</div>`;
+  }
+  openModal(l.title, body, 'lesson');
+}
+function openLesson(num, frame = 0, autoPlay = false) {
+  stopLessonTimer();
   const safeNum = clampInt(num, 0, LESSONS.length - 1, 0);
   const safeFrame = clampInt(frame, 0, 2, 0);
   const l = LESSONS[safeNum];
@@ -1522,24 +1682,12 @@ function openLesson(num, frame = 0) {
     openModal(l.title, body, 'lesson');
     return;
   }
-  const dots = [0, 1, 2].map(i => `<i class="${i === safeFrame ? 'on' : ''}"></i>`).join('');
-  const frameText = l.frames[safeFrame];
-  let body = `<div class="demo-frame">
-    ${itemArt(l.art)}
-    <div class="frame-dots">${dots}</div>
-  </div>
-  <div class="frame-speak-row">
-    <span class="small">Кадр ${safeFrame + 1} из 3</span>
-    ${btn('speak', `${icon('speaker')}Озвучить`, 'speak-btn', attr('text', frameText))}
-  </div>
-  <p style="font-size:15px">${esc(frameText)}</p>`;
-  if (safeFrame < 2) {
-    body += btn('lessonFrame', `Следующий кадр ${icon('arrow')}`, 'primary full', attr('num', safeNum) + attr('frame', safeFrame + 1));
-  } else {
-    body += `<div class="stack">${l.choices.map((ch, idx) => btn('lessonAnswer', esc(ch.label), 'choice', attr('num', safeNum) + attr('right', ch.right ? '1' : '0') + attr('idx', idx))).join('')}</div>`;
-  }
-  openModal(l.title, body, 'lesson');
-  if (state.mascot.autoSpeak) speakText(frameText);
+  lessonPlayer.num = safeNum;
+  lessonPlayer.frame = safeFrame;
+  lessonPlayer.playing = Boolean(autoPlay && safeFrame < 2);
+  renderLessonModalContent();
+  if (lessonPlayer.playing) scheduleNextLessonFrame();
+  if (state.mascot.autoSpeak) speakText(l.frames[safeFrame]);
 }
 
 /* ---------- 9. Proctoring Modal (Child View) ---------- */
@@ -1652,6 +1800,10 @@ document.addEventListener('click', e => {
       break;
     case 'speak':
       speakText(d.text || '');
+      break;
+    case 'animalSound':
+      playMascotChime(state.mascot.type);
+      toast(`${mascotMeta().label} ${state.mascot.name}: ${mascotMeta().soundBtn}`);
       break;
     case 'mic':
       startVoiceInput(d.target, b);
@@ -1980,16 +2132,26 @@ document.addEventListener('click', e => {
       break;
     }
     case 'lesson':
-      openLesson(Number(d.num), 0);
+      openLesson(Number(d.num), 0, true);
       break;
     case 'lessonFrame':
-      openLesson(Number(d.num), Number(d.frame));
+      openLesson(Number(d.num), Number(d.frame), false);
+      break;
+    case 'lessonPlayToggle':
+      if (lessonPlayer.playing) {
+        stopLessonTimer();
+      } else {
+        if (lessonPlayer.frame >= 2) lessonPlayer.frame = 0;
+        lessonPlayer.playing = true;
+        scheduleNextLessonFrame();
+      }
+      renderLessonModalContent();
       break;
     case 'unlockDemoLesson': {
       const num = clampInt(d.num, 0, LESSONS.length - 1, 0);
       if (!state.demoUnlockedLessons.includes(num)) state.demoUnlockedLessons.push(num);
       persistAndRender();
-      openLesson(num, 0);
+      openLesson(num, 0, true);
       break;
     }
     case 'remind': {
@@ -2169,6 +2331,8 @@ dlg.addEventListener('click', e => {
 });
 dlg.addEventListener('close', () => {
   stopTimerInterval();
+  stopLessonTimer();
+  stopAnimalSound();
   modalView = null;
 });
 
