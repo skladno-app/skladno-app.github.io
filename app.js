@@ -645,28 +645,71 @@ function pickRussianVoice(meta = mascotMeta()) {
   }
   return ru[0];
 }
-function speakText(text) {
-  const clean = String(text || '').trim();
+let currentVoiceAudio = null;
+function stopVoice() {
+  if (currentVoiceAudio) {
+    try { currentVoiceAudio.pause(); currentVoiceAudio.currentTime = 0; } catch (_) {}
+    currentVoiceAudio = null;
+  }
+  if ('speechSynthesis' in window) {
+    try { window.speechSynthesis.cancel(); } catch (_) {}
+  }
+}
+
+function cleanTextForSpeech(raw) {
+  return String(raw || '')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, ' ') // strip emojis
+    .replace(/[«»„“”"']/g, ' ')
+    .replace(/[\/\\|·•→←↑↓✓]/g, ' ')
+    .replace(/\.\.\.|…/g, ' ')
+    .replace(/[—–]/g, ' ')
+    .replace(/[:;()\[\]{}<>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function speakText(text, clipKey = '') {
+  stopAnimalSound();
+  stopVoice();
+  const meta = mascotMeta();
+  if (clipKey) {
+    try {
+      const a = new Audio(`assets/voice/${clipKey}.mp3`);
+      currentVoiceAudio = a;
+      a.volume = 1.0;
+      const p = a.play();
+      toast(`${meta.label} ${state.mascot.name} говорит…`);
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => fallbackSpeech(text, meta));
+      }
+      a.onerror = () => fallbackSpeech(text, meta);
+      return;
+    } catch (_) {
+      fallbackSpeech(text, meta);
+      return;
+    }
+  }
+  fallbackSpeech(text, meta);
+}
+
+function fallbackSpeech(text, meta = mascotMeta()) {
+  const clean = cleanTextForSpeech(text);
   if (!clean) return;
-  const delayMs = playMascotChime(state.mascot.type) || 220;
   if (!('speechSynthesis' in window)) {
-    toast('Озвучка речи не поддерживается — проигран звук зверька');
+    toast('Озвучка не поддерживается в этом браузере');
     return;
   }
   try {
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(clean);
-    const meta = mascotMeta();
     u.lang = 'ru-RU';
     const voice = pickRussianVoice(meta);
     if (voice) u.voice = voice;
     u.rate = meta.rate || 0.96;
     u.pitch = meta.pitch || 1.0;
     u.onerror = () => toast('Не удалось озвучить — проверь звук устройства');
-    setTimeout(() => {
-      try { window.speechSynthesis.speak(u); } catch (_) {}
-    }, Math.min(delayMs, 950));
-    toast(`${meta.label} ${state.mascot.name}: ${meta.soundBtn}`);
+    window.speechSynthesis.speak(u);
+    toast(`${meta.label} ${state.mascot.name} читает…`);
   } catch (_) {
     toast('Не удалось включить озвучку');
   }
@@ -811,7 +854,7 @@ function todayPage() {
       <h2>С чего<br>начнём?</h2>
       <div class="greeting-actions">
         ${btn('buddy', `Спросить ${icon('arrow')}`, 'ask-pill')}
-        ${btn('speak', icon('speaker'), 'mascot-mini-btn icon-only', attr('text', greetText) + ' title="Послушать приветствие" aria-label="Озвучить приветствие"')}
+        ${btn('speak', icon('speaker'), 'mascot-mini-btn icon-only', attr('text', greetText) + attr('clip', `greet_${state.mascot.type}`) + ' title="Послушать приветствие" aria-label="Озвучить приветствие"')}
         ${btn('mascotPicker', `${icon('settings')}Маскот`, 'mascot-mini-btn')}
       </div>
       ${mascotArt('')}
@@ -1105,6 +1148,7 @@ function closeModal() {
   stopTimerInterval();
   stopLessonTimer();
   stopAnimalSound();
+  stopVoice();
   if (activeRec) { try { activeRec.stop(); } catch (_) {} activeRec = null; }
   if (dlg.open) dlg.close();
   modalView = null;
@@ -1114,11 +1158,11 @@ function persistAndRender() {
   renderAll();
 }
 
-function mascotTalkBox(text) {
+function mascotTalkBox(text, clipKey = '') {
   return `<div class="talk">
     <div class="talk-head">
       <b>${esc(state.mascot.name)}</b>
-      ${btn('speak', `${icon('speaker')}Озвучить`, 'speak-btn', attr('text', text))}
+      ${btn('speak', `${icon('speaker')}Озвучить`, 'speak-btn', attr('text', text) + (clipKey ? attr('clip', clipKey) : ''))}
     </div>
     <p>${esc(text)}</p>
   </div>`;
@@ -1128,6 +1172,7 @@ function mascotTalkBox(text) {
 function openBuddy(topic = '', customReply = '') {
   const unfinished = state.tasks.filter(t => !t.done).sort((a, b) => a.day - b.day || a.group - b.group);
   let reply = customReply;
+  let clipKey = '';
   let extra = '';
 
   if (!reply) {
@@ -1170,12 +1215,14 @@ function openBuddy(topic = '', customReply = '') {
       }
     } else if (topic === 'tired') {
       reply = 'Понимаю. Уставать нормально! Как тебе хочется передохнуть прямо сейчас?';
+      clipKey = `buddy_tired_${state.mascot.type}`;
       extra = `<div class="stack" style="margin-top:10px">
         ${btn('startBreakOnly', `${icon('coffee')}Подышать и отдохнуть 2 мин`, 'primary full')}
         ${btn('nav', 'Выбрать дело на завтра', 'secondary full', attr('page', 1))}
       </div>`;
     } else {
       reply = 'Я рядом, как спокойный напарник. Выбери подсказку или спроси голосом — я помогу решить, с чего начать.';
+      clipKey = `buddy_intro_${state.mascot.type}`;
       extra = `<div class="stack" style="margin-top:10px">
         ${btn('ask', `Что выбрать первым? ${icon('next', 'endicon')}`, 'choice', attr('q', 'first'))}
         ${btn('ask', `Задача кажется большой ${icon('next', 'endicon')}`, 'choice', attr('q', 'big'))}
@@ -1187,7 +1234,7 @@ function openBuddy(topic = '', customReply = '') {
   }
 
   const body = `${mascotArt('dialogart')}
-    ${mascotTalkBox(reply)}
+    ${mascotTalkBox(reply, clipKey)}
     ${extra}
     <form id="buddyChatForm" class="chat-form">
       <input id="buddy-inp" name="q" maxlength="160" placeholder="Спроси меня о своих делах…" autocomplete="off">
@@ -1195,7 +1242,7 @@ function openBuddy(topic = '', customReply = '') {
       <button type="submit" class="primary" style="min-height:41px;padding:0 13px">${icon('arrow')}</button>
     </form>`;
   openModal(`Спросить ${mascotGenitive()}`, body, 'buddy');
-  if (state.mascot.autoSpeak) speakText(reply);
+  if (state.mascot.autoSpeak) speakText(reply, clipKey);
 }
 
 function smartMascotReply(userText) {
@@ -1249,8 +1296,8 @@ function openMascotPicker(draftName = null, draftAutoSpeak = null) {
         <input id="mascot-speak-inp" type="checkbox" name="autoSpeak" ${shownSpeak ? 'checked' : ''} style="width:20px;height:20px">
       </label>
       <div class="rowbuttons" style="margin-bottom:8px">
-        ${btn('animalSound', `🔊 ${esc(mascotMeta().soundBtn)} (звук)`, 'secondary')}
-        ${btn('speak', `${icon('speaker')}Речь`, 'secondary', attr('text', testPhrase))}
+        ${btn('speak', `${icon('speaker')}Послушать голос`, 'primary', attr('text', testPhrase) + attr('clip', `demo_${m.type}`))}
+        ${btn('animalSound', `🔊 ${esc(mascotMeta().soundBtn)}`, 'secondary')}
       </div>
       <button type="submit" class="primary full">Сохранить напарника</button>
     </form>`;
@@ -1348,7 +1395,7 @@ function renderTimerModal() {
           <div class="timer-face"><b id="timer-num">${formatClock(timerState.leftSec)}</b><span>Отдыхаем</span></div>
         </div>
       </div>
-      ${mascotTalkBox('Потянись, попей воды или посмотри в окно. Когда отдохнёшь (минимум 30 сек) — вернёмся к плану!')}
+      ${mascotTalkBox('Потянись, попей воды или посмотри в окно. Когда отдохнёшь (минимум 30 сек) — вернёмся к плану!', `timer_break_${state.mascot.type}`)}
       <div class="preset-row" style="margin-top:10px">
         ${[2, 5].map(m => btn('setTimerMin', `${m} мин`, timerState.totalSec === m * 60 ? 'on' : '', attr('min', m))).join('')}
       </div>
@@ -1380,7 +1427,7 @@ function renderTimerModal() {
       </div>
     </div>
     <div class="preset-row">${presets}</div>
-    ${mascotTalkBox(t.reason ? `Помнишь, почему это важно? ${t.reason}` : 'Сделай только один маленький первый шаг — я засеку время.')}
+    ${mascotTalkBox(t.reason ? `Помнишь, почему это важно? ${t.reason}` : 'Сделай только один маленький первый шаг — я засеку время.', t.reason ? '' : `timer_default_${state.mascot.type}`)}
     ${stepsHtml}
     <div class="stack" style="margin-top:10px">
       ${btn('toggleTimer', timerState.running ? `${icon('pause')} Пауза` : `${icon('play')} Старт`, 'primary full', ' id="timer-toggle-btn"')}
@@ -1651,7 +1698,7 @@ function renderLessonModalContent() {
     <div class="video-controls">
       <div class="vc-left">
         ${btn('lessonPlayToggle', playing ? `${icon('pause')} Пауза` : `${icon('play')} Смотреть`, 'vc-btn')}
-        ${btn('speak', `${icon('speaker')}Озвучить`, 'vc-btn', attr('text', frameText))}
+        ${btn('speak', `${icon('speaker')}Озвучить`, 'vc-btn', attr('text', frameText) + attr('clip', `l${num}_${frame}`))}
       </div>
       <div class="vc-dots">${dots}</div>
     </div>
@@ -1687,7 +1734,7 @@ function openLesson(num, frame = 0, autoPlay = false) {
   lessonPlayer.playing = Boolean(autoPlay && safeFrame < 2);
   renderLessonModalContent();
   if (lessonPlayer.playing) scheduleNextLessonFrame();
-  if (state.mascot.autoSpeak) speakText(l.frames[safeFrame]);
+  if (state.mascot.autoSpeak) speakText(l.frames[safeFrame], `l${safeNum}_${safeFrame}`);
 }
 
 /* ---------- 9. Proctoring Modal (Child View) ---------- */
@@ -1711,7 +1758,7 @@ function openProctorChild() {
     ${teacherMsg}
     <div class="frame-speak-row">
       <span class="small"><b>Задание по кадру:</b></span>
-      ${btn('speak', `${icon('speaker')}Озвучить`, 'speak-btn', attr('text', p.question))}
+      ${btn('speak', `${icon('speaker')}Озвучить`, 'speak-btn', attr('text', p.question) + attr('clip', 'proctor_q'))}
     </div>
     <p style="font-size:14.5px;margin-top:0">${esc(p.question)}</p>
     ${statusBlock}
@@ -1799,7 +1846,7 @@ document.addEventListener('click', e => {
       renderAll();
       break;
     case 'speak':
-      speakText(d.text || '');
+      speakText(d.text || '', d.clip || '');
       break;
     case 'animalSound':
       playMascotChime(state.mascot.type);
@@ -2333,6 +2380,7 @@ dlg.addEventListener('close', () => {
   stopTimerInterval();
   stopLessonTimer();
   stopAnimalSound();
+  stopVoice();
   modalView = null;
 });
 
