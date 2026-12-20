@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="Складно — бумажный дневник для детей 7–11 лет. Помогает заметить желание, вспомнить о цели и самому выбрать первый шаг.">
+  <meta name="theme-color" content="#fffaf0">
+  <title>Складно · Бумажный дневник</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Nunito:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="deskbar">
+    <div class="brand">
+      <span class="brandmark" aria-hidden="true"></span>
+      <div class="brand-text">
+        <b>Складно</b>
+        <span class="descriptor">Бумажный дневник · 7–11 лет</span>
+      </div>
+    </div>
+
+    <div class="desk-controls">
+      <div class="view-switch" role="group" aria-label="Режим просмотра">
+        <button type="button" data-act="overview">Все экраны</button>
+        <button type="button" data-act="single">Один экран</button>
+        <button type="button" data-act="teacher">Педагог</button>
+      </div>
+
+      <div class="desk-actions">
+        <button type="button" class="chip-btn" data-act="mascotPicker" title="Выбрать маскота">
+          <span class="chip-avatar" id="desk-mascot-icon"></span>
+          <span id="desk-mascot-name">Рыжик</span>
+        </button>
+        <button type="button" class="chip-btn subtle" data-act="resetDemo" title="Сбросить демо-данные">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span>Сброс</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="board" aria-label="Приложение Складно"></main>
+  <section id="teacher-board" aria-label="Кабинет педагога" hidden></section>
+
+  <dialog id="sheet" aria-labelledby="modal-title">
+    <div id="contents"></div>
+  </dialog>
+
+  <div id="confetti" aria-hidden="true"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
