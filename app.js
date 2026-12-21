@@ -504,6 +504,8 @@ function applyTheme() {
   const nm = document.querySelector('#desk-mascot-name');
   if (ic) ic.innerHTML = mascotArt('');
   if (nm) nm.textContent = state.mascot.name;
+  const onbBtn = document.querySelector('button[data-act="openOnboarding"]');
+  if (onbBtn) onbBtn.hidden = Boolean(state.profile && state.profile.onboardingDone);
 }
 function mascotMeta() { return MASCOTS[state.mascot.type] || MASCOTS.fox; }
 function mascotGenitive(rawName = state.mascot.name) {
