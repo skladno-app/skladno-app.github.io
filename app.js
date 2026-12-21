@@ -21,10 +21,10 @@ const TASK_ICONS = [
 const ALLOWED_ICON_IDS = TASK_ICONS.map(x => x.id);
 
 const MASCOTS = {
-  fox: { id: 'fox', label: 'Лисёнок', defaultName: 'Рыжик', artClass: 'atlas fox', theme: 'peach', pitch: 1.24, rate: 1.03, sound: 'assets/sounds/fox.mp3', soundClipSec: 1.85, soundVol: 0.72, soundBtn: 'Тяф!', preferredVoices: ['katya', 'google русский', 'alyona', 'milena'] },
-  cat: { id: 'cat', label: 'Котёнок', defaultName: 'Пушок', artClass: 'cat', theme: 'sky', pitch: 0.98, rate: 0.92, sound: 'assets/sounds/cat.mp3', soundClipSec: 1.6, soundVol: 0.85, soundBtn: 'Мяу!', preferredVoices: ['elena', 'irina', 'milena', 'google русский'] },
+  fox: { id: 'fox', label: 'Лисёнок', defaultName: 'Рокси', artClass: 'atlas fox', theme: 'peach', pitch: 1.24, rate: 1.03, sound: 'assets/sounds/fox.mp3', soundClipSec: 1.85, soundVol: 0.72, soundBtn: 'Тяф!', preferredVoices: ['katya', 'google русский', 'alyona', 'milena'] },
+  cat: { id: 'cat', label: 'Котёнок', defaultName: 'Мяус', artClass: 'cat', theme: 'sky', pitch: 0.98, rate: 0.92, sound: 'assets/sounds/cat.mp3', soundClipSec: 1.6, soundVol: 0.85, soundBtn: 'Мяу!', preferredVoices: ['elena', 'irina', 'milena', 'google русский'] },
   owl: { id: 'owl', label: 'Совёнок', defaultName: 'Ух', artClass: 'owl', theme: 'mint', pitch: 0.78, rate: 0.87, sound: 'assets/sounds/owl.mp3', soundClipSec: 2.3, soundVol: 0.8, soundBtn: 'Ух-ух!', preferredVoices: ['yuri', 'pavel', 'dmitry', 'artem', 'google русский', 'milena'] },
-  pig: { id: 'pig', label: 'Свинка', defaultName: 'Хрюша', artClass: 'pig', theme: 'lilac', pitch: 1.18, rate: 1.0, sound: 'assets/sounds/pig.mp3', soundClipSec: 0.85, soundVol: 0.9, soundBtn: 'Хрю!', preferredVoices: ['katya', 'google русский', 'milena'] }
+  pig: { id: 'pig', label: 'Свинка', defaultName: 'Хряк', artClass: 'pig', theme: 'lilac', pitch: 1.18, rate: 1.0, sound: 'assets/sounds/pig.mp3', soundClipSec: 0.85, soundVol: 0.9, soundBtn: 'Хрю!', preferredVoices: ['katya', 'google русский', 'milena'] }
 };
 const CRAFTS = [
   { id: 'boat', name: 'Парусник', desc: 'Для бумажной речки', price: 12, artClass: 'atlas boat', ownedText: 'Плывёт по речке' },
@@ -245,7 +245,7 @@ function makeSeed() {
   const tomorrow = Math.min(6, TODAY_IDX + 1);
   const saturday = Math.max(TODAY_IDX, 5);
   return {
-    mascot: { type: 'fox', name: 'Рыжик', theme: 'peach', autoSpeak: false, voiceName: '' },
+    mascot: { type: 'fox', name: 'Рокси', theme: 'peach', autoSpeak: false, voiceName: '' },
     profile: {
       onboardingDone: false,
       childName: '',
@@ -505,8 +505,11 @@ function applyTheme() {
 }
 function mascotMeta() { return MASCOTS[state.mascot.type] || MASCOTS.fox; }
 function mascotGenitive(rawName = state.mascot.name) {
-  const n = String(rawName || 'Рыжик').trim();
+  const n = String(rawName || 'Рокси').trim();
   const lower = n.toLowerCase();
+  if (lower === 'рокси') return 'Рокси';
+  if (lower === 'мяус') return 'Мяуса';
+  if (lower === 'хряк') return 'Хряка';
   if (lower === 'пушок') return 'Пушка';
   if (lower === 'рыжик') return 'Рыжика';
   if (lower === 'ух') return 'Уха';
@@ -1269,7 +1272,7 @@ function renderOnboarding() {
       </div>
       <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;margin-top:12px">
         <label class="field" style="margin:0">Имя напарника
-          <input id="onb-mascot-name" maxlength="18" value="${esc(m.name)}" placeholder="Например, Рыжик">
+          <input id="onb-mascot-name" maxlength="18" value="${esc(m.name)}" placeholder="Например, Рокси">
         </label>
         ${btn('speak', `${icon('speaker')}Послушать`, 'secondary', attr('text', `Привет! Я ${m.name}!`) + attr('clip', `demo_${m.type}`) + ' style="min-height:44px"')}
       </div>
@@ -1508,7 +1511,7 @@ function openMascotPicker(draftName = null, draftAutoSpeak = null) {
     <div class="mascot-grid">${cards}</div>
     <form id="mascotForm">
       <label class="field">Как зовут твоего маскота?
-        <input id="mascot-name-inp" name="name" required minlength="2" maxlength="18" value="${esc(shownName)}" placeholder="Например, Рыжик">
+        <input id="mascot-name-inp" name="name" required minlength="2" maxlength="18" value="${esc(shownName)}" placeholder="Например, Рокси">
       </label>
       <div class="field"><span>Цвет карточки</span><div class="theme-row">${themes}</div></div>
       ${voiceSelectHtml}
