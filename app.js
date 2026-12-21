@@ -754,7 +754,7 @@ function fallbackSpeech(text, meta = mascotMeta()) {
   const clean = cleanTextForSpeech(text);
   if (!clean) return;
   if (!('speechSynthesis' in window)) {
-    toast('Озвучка не поддерживается в этом браузере');
+    toast('Озвучка сейчас недоступна');
     return;
   }
   try {
@@ -777,7 +777,7 @@ let activeRec = null;
 function startVoiceInput(targetInputId, triggerBtn) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    toast('Голосовой ввод работает в Chrome / Safari (по HTTPS)');
+    toast('Голосовой ввод недоступен на этом устройстве');
     return;
   }
   if (activeRec) {
@@ -1023,7 +1023,7 @@ function lessonsPage() {
     );
   }).join('');
 
-  const pStatus = state.proctor.approved ? 'Зачтено ✓' : state.proctor.studentAnswer ? 'Ответ отправлен' : state.proctor.teacherReply ? 'Новый вопрос от педагога!' : 'На связи · демо-прокторинг';
+  const pStatus = state.proctor.approved ? 'Зачтено ✓' : state.proctor.studentAnswer ? 'Ответ отправлен' : state.proctor.teacherReply ? 'Новый вопрос от педагога!' : 'На связи';
 
   return `${intro(2, 'Тема недели · Учусь планировать')}
     ${hero}
@@ -1112,12 +1112,12 @@ function renderTeacherBoard() {
     <div class="t-card">
       <div class="t-head">
         <div>
-          <span class="kicker">${icon('teach')} Кабинет педагога · Демо-режим</span>
+          <span class="kicker">${icon('teach')} Кабинет педагога</span>
           <h1>Проверка и прогресс · 2 «А» класс</h1>
         </div>
         <div class="desk-actions">
           ${btn('overview', 'Вернуться к экранам', 'secondary')}
-          ${btn('resetDemo', `${icon('settings')}Сброс демо`, 'plainbtn')}
+          ${btn('resetDemo', `${icon('settings')}Сброс`, 'plainbtn')}
         </div>
       </div>
       <div class="t-stats">
@@ -1133,7 +1133,7 @@ function renderTeacherBoard() {
         <h2>Монитор прокторинга (живая синхронизация)</h2>
         <span class="status-pill ${statusClass}">${esc(statusLabel)}</span>
       </div>
-      <p class="small"><b>Ученик:</b> ${esc(studentName)}. Откройте проверку в «Уроки → Проверка с педагогом» и отправьте развёрнутый ответ — он сразу появится здесь (работает и между вкладками браузера).</p>
+      <p class="small"><b>Ученик:</b> ${esc(studentName)}. Здесь отображаются ответы на проверку по кадру из урока.</p>
       <div class="t-answer-box">
         <span class="small"><b>Задание по кадру из урока:</b> ${esc(state.proctor.question)}</span>
         <q>${state.proctor.studentAnswer ? esc(state.proctor.studentAnswer) : 'Пока ученик ещё не отправил ответ…'}</q>
@@ -1151,7 +1151,6 @@ function renderTeacherBoard() {
         ${btn('approveProctor', `${icon('check')} ${state.proctor.approved ? 'Уже зачтено' : 'Зачесть и выдать +5 💎'}`, 'primary', canApproveProctor() ? '' : ' disabled')}
         ${btn('openProctorChild', 'Открыть экран ученика', 'secondary')}
       </div>
-      <div class="guard-note">Защита от накрутки: зачесть пустой ответ нельзя (минимум 10 символов и 2 слова). В рабочей версии вход в кабинет педагога защищён отдельным паролем.</div>
     </div>
 
     <div class="t-card third">
@@ -1163,7 +1162,7 @@ function renderTeacherBoard() {
     </div>
 
     <div class="t-card half">
-      <div class="t-head"><h2>Сводка по классу (демо-данные)</h2></div>
+      <div class="t-head"><h2>Сводка по классу</h2></div>
       <table class="class-table">
         <thead><tr><th>Ученик</th><th>Уроки</th><th>Статус проверки</th></tr></thead>
         <tbody>
@@ -1294,7 +1293,7 @@ function renderOnboarding() {
   onbScreen.innerHTML = `<div class="onb-shell">
       <div class="onb-topbar">
         <span class="onb-step-label">Шаг ${onboardingStep} из 4 · Знакомство</span>
-        ${btn('onbSkip', 'Пропустить (демо)', 'onb-skip')}
+        ${btn('onbSkip', 'Пропустить', 'onb-skip')}
       </div>
       <div class="onb-progress" aria-label="Прогресс анкеты">${segs}</div>
       ${body}
@@ -1496,16 +1495,6 @@ function openMascotPicker(draftName = null, draftAutoSpeak = null) {
   const themes = ALLOWED_THEMES.map(th => `
     <button type="button" class="swatch sw-${th}" data-act="chooseTheme" data-theme="${th}" aria-pressed="${m.theme === th}" aria-label="Тема ${th}"></button>`).join('');
 
-  const ruVoices = getRussianVoices();
-  const voiceOpts = `<option value="" ${!m.voiceName ? 'selected' : ''}>Авто (характер ${esc(mascotGenitive(mascotMeta().label).toLowerCase())})</option>` +
-    ruVoices.map(v => `<option value="${esc(v.name)}" ${m.voiceName === v.name ? 'selected' : ''}>${esc(v.name)}</option>`).join('');
-  const voiceSelectHtml = ruVoices.length > 0
-    ? `<label class="field">Голос в браузере
-         <select id="mascot-voice-inp" name="voiceName">${voiceOpts}</select>
-         ${ruVoices.length === 1 ? '<span class="small">Сейчас в системе 1 русский голос, поэтому зверьки отличаются звуком приветствия, темпом и тоном. В Chrome есть ещё «Google русский», а на Mac можно докачать Yuri / Katya в Настройках речи.</span>' : ''}
-       </label>`
-    : '';
-
   const testPhrase = `Привет! Я твой ${mascotMeta().label.toLowerCase()} ${shownName}. Вместе выберем первый шаг!`;
   const body = `<p class="small">Выбери напарника из бумаги, дай ему имя и подбери цвет карточки.</p>
     <div class="mascot-grid">${cards}</div>
@@ -1514,7 +1503,6 @@ function openMascotPicker(draftName = null, draftAutoSpeak = null) {
         <input id="mascot-name-inp" name="name" required minlength="2" maxlength="18" value="${esc(shownName)}" placeholder="Например, Рокси">
       </label>
       <div class="field"><span>Цвет карточки</span><div class="theme-row">${themes}</div></div>
-      ${voiceSelectHtml}
       <label class="toggle-line">
         <span>Озвучивать подсказки вслух (для 1 класса)</span>
         <input id="mascot-speak-inp" type="checkbox" name="autoSpeak" ${shownSpeak ? 'checked' : ''} style="width:20px;height:20px">
@@ -1948,7 +1936,7 @@ function openLesson(num, frame = 0, autoPlay = false) {
       <p class="center">Этот урок откроется <b>${esc(sched)} в 16:00</b>.</p>
       <div class="stack">
         ${btn('remind', hasRem ? 'Напоминание добавлено ✓' : `${icon('bell')} Добавить напоминание в дневник`, 'secondary full', attr('num', safeNum))}
-        ${btn('unlockDemoLesson', `${icon('play')} Открыть сейчас (для демо)`, 'primary full', attr('num', safeNum))}
+        ${btn('unlockDemoLesson', `${icon('play')} Открыть урок сейчас`, 'primary full', attr('num', safeNum))}
       </div>`;
     openModal(l.title, body, 'lesson');
     return;
@@ -2124,7 +2112,7 @@ document.addEventListener('click', e => {
       mode = 'overview';
       onboardingError = '';
       persistAndRender();
-      toast('Демо-режим открыт — анкету можно пройти через кнопку «Анкета»');
+      toast('Анкету можно пройти позже через кнопку «Анкета»');
       break;
     case 'onbBack':
       onboardingError = '';
@@ -2236,7 +2224,7 @@ document.addEventListener('click', e => {
       mode = 'overview';
       selectedDay = TODAY_IDX;
       persistAndRender();
-      toast('Демо-данные сброшены');
+      toast('Данные сброшены');
       break;
     case 'buddy':
       openBuddy();
