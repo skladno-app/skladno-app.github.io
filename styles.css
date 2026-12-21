@@ -330,6 +330,7 @@ button:disabled { cursor: default; opacity: .6; }
 
 .art.cat { background-image: url("assets/cat.png"); }
 .art.owl { background-image: url("assets/owl.png"); }
+.art.pig { background-image: url("assets/pig.png"); }
 .art.lantern { background-image: url("assets/lantern.png"); }
 .art.balloon { background-image: url("assets/balloon.png"); }
 
@@ -2013,7 +2014,7 @@ dialog p { margin: 6px 0 11px; }
 /* ---- Mascot selector grid ---- */
 .mascot-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin: 10px 0 12px;
 }

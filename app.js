@@ -23,7 +23,8 @@ const ALLOWED_ICON_IDS = TASK_ICONS.map(x => x.id);
 const MASCOTS = {
   fox: { id: 'fox', label: 'Лисёнок', defaultName: 'Рыжик', artClass: 'atlas fox', theme: 'peach', pitch: 1.24, rate: 1.03, sound: 'assets/sounds/fox.mp3', soundClipSec: 1.85, soundVol: 0.72, soundBtn: 'Тяф!', preferredVoices: ['katya', 'google русский', 'alyona', 'milena'] },
   cat: { id: 'cat', label: 'Котёнок', defaultName: 'Пушок', artClass: 'cat', theme: 'sky', pitch: 0.98, rate: 0.92, sound: 'assets/sounds/cat.mp3', soundClipSec: 1.6, soundVol: 0.85, soundBtn: 'Мяу!', preferredVoices: ['elena', 'irina', 'milena', 'google русский'] },
-  owl: { id: 'owl', label: 'Совёнок', defaultName: 'Ух', artClass: 'owl', theme: 'mint', pitch: 0.78, rate: 0.87, sound: 'assets/sounds/owl.mp3', soundClipSec: 2.3, soundVol: 0.8, soundBtn: 'Ух-ух!', preferredVoices: ['yuri', 'pavel', 'dmitry', 'artem', 'google русский', 'milena'] }
+  owl: { id: 'owl', label: 'Совёнок', defaultName: 'Ух', artClass: 'owl', theme: 'mint', pitch: 0.78, rate: 0.87, sound: 'assets/sounds/owl.mp3', soundClipSec: 2.3, soundVol: 0.8, soundBtn: 'Ух-ух!', preferredVoices: ['yuri', 'pavel', 'dmitry', 'artem', 'google русский', 'milena'] },
+  pig: { id: 'pig', label: 'Свинка', defaultName: 'Хрюша', artClass: 'pig', theme: 'lilac', pitch: 1.18, rate: 1.0, sound: 'assets/sounds/pig.mp3', soundClipSec: 0.85, soundVol: 0.9, soundBtn: 'Хрю!', preferredVoices: ['katya', 'google русский', 'milena'] }
 };
 const CRAFTS = [
   { id: 'boat', name: 'Парусник', desc: 'Для бумажной речки', price: 12, artClass: 'atlas boat', ownedText: 'Плывёт по речке' },
@@ -107,10 +108,10 @@ const LESSONS = [
 
 /* Onboarding profile options */
 const ONB_GRADES = [
-  { id: 1, title: '1 класс', age: '7 лет', note: 'Включу озвучку' },
-  { id: 2, title: '2 класс', age: '8 лет', note: 'Сам или с голосом' },
-  { id: 3, title: '3 класс', age: '9 лет', note: 'Пишу свой план' },
-  { id: 4, title: '4 класс', age: '10–11 лет', note: 'Полная свобода' }
+  { id: 1, title: '1 класс' },
+  { id: 2, title: '2 класс' },
+  { id: 3, title: '3 класс' },
+  { id: 4, title: '4 класс' }
 ];
 const ONB_BLOCKERS = [
   { id: 'start', emoji: '🚀', title: 'Трудно начать', desc: 'Дам 5-минутный первый шаг' },
@@ -120,7 +121,7 @@ const ONB_BLOCKERS = [
 ];
 const ONB_TIMES = [
   { id: 'after_school', emoji: '🎒', title: 'Сразу после школы' },
-  { id: 'afternoon', emoji: '🍪', title: 'После полдника' },
+  { id: 'afternoon', emoji: '🍽️', title: 'После обеда' },
   { id: 'evening', emoji: '🌇', title: 'До ужина' }
 ];
 const ONB_INTERESTS = [
@@ -131,7 +132,7 @@ const ONB_INTERESTS = [
   { id: 'music', emoji: '🎵', title: 'Музыка', habit: 'Послушать музыку', icon: 'sun' },
   { id: 'walk', emoji: '🌳', title: 'Гулять', habit: 'Погулять с друзьями', icon: 'leaf' }
 ];
-const TIME_LABELS = { after_school: 'сразу после школы', afternoon: 'после полдника', evening: 'до ужина' };
+const TIME_LABELS = { after_school: 'сразу после школы', afternoon: 'после обеда', evening: 'до ужина' };
 
 /* Anti-abuse limits */
 const MONTHLY_TARGET = 12;
@@ -384,7 +385,7 @@ function sanitizeState(raw) {
     grade: clampInt(rp.grade, 1, 4, 2),
     blockers: Array.isArray(rp.blockers) ? [...new Set(rp.blockers.filter(x => ONB_BLOCKERS.some(b => b.id === x)))] : ['start'],
     bestTime: ONB_TIMES.some(t => t.id === rp.bestTime) ? rp.bestTime : 'afternoon',
-    interests: Array.isArray(rp.interests) ? [...new Set(rp.interests.filter(x => ONB_INTERESTS.some(i => i.id === x)))].slice(0, 2) : ['draw']
+    interests: Array.isArray(rp.interests) ? [...new Set(rp.interests.filter(x => ONB_INTERESTS.some(i => i.id === x)))] : ['draw']
   };
 
   s.tasks = Array.isArray(raw.tasks) ? raw.tasks.filter(t => t && typeof t.id === 'string' && typeof t.name === 'string').map(t => ({
@@ -509,6 +510,8 @@ function mascotGenitive(rawName = state.mascot.name) {
   if (lower === 'пушок') return 'Пушка';
   if (lower === 'рыжик') return 'Рыжика';
   if (lower === 'ух') return 'Уха';
+  if (lower === 'хрюша') return 'Хрюши';
+  if (lower === 'свинка') return 'Свинки';
   if (/ок$/i.test(n) && n.length > 3) return n.slice(0, -2) + 'ка';
   if (/а$/i.test(n)) return n.slice(0, -1) + 'и';
   if (/я$/i.test(n)) return n.slice(0, -1) + 'и';
@@ -631,6 +634,9 @@ function playSynthChime(type = state.mascot.type) {
     } else if (type === 'cat') {
       tone(587, 659, 0, 0.13, 'sine', 0.08);
       tone(659, 440, 0.11, 0.2, 'sine', 0.07);
+    } else if (type === 'pig') {
+      tone(210, 270, 0, 0.14, 'sawtooth', 0.05);
+      tone(230, 175, 0.16, 0.18, 'triangle', 0.07);
     } else {
       tone(370, 330, 0, 0.15, 'triangle', 0.09);
       tone(330, 277, 0.17, 0.22, 'triangle', 0.08);
@@ -899,7 +905,7 @@ function todayPage() {
 
   const childHi = state.profile.childName ? `Привет, ${esc(state.profile.childName)}!` : 'С чего<br>начнём?';
   const profileSub = state.profile.childName
-    ? `${state.profile.grade} класс · ${TIME_LABELS[state.profile.bestTime] || 'после полдника'}`
+    ? `${state.profile.grade} класс · ${TIME_LABELS[state.profile.bestTime] || 'после обеда'}`
     : dayFullLabel(TODAY_IDX);
   const blockerTipMap = {
     start: 'Начнём всего с 5 минут',
@@ -1197,7 +1203,7 @@ function renderOnboarding() {
       </div>
       <label class="onb-label" for="onb-name-inp">1. Как тебя зовут?</label>
       <div class="onb-name-row">
-        <input id="onb-name-inp" name="childName" maxlength="24" placeholder="Например, Соня или Артём" value="${esc(p.childName)}" autocomplete="given-name">
+        <input id="onb-name-inp" name="childName" maxlength="24" placeholder="Имя" value="${esc(p.childName)}" autocomplete="given-name">
         <button type="button" class="mic-btn" data-act="mic" data-target="onb-name-inp" aria-label="Сказать имя голосом">${icon('mic')}</button>
       </div>
       ${onboardingError ? `<div class="onb-error">${esc(onboardingError)}</div>` : ''}
@@ -1205,8 +1211,6 @@ function renderOnboarding() {
       <div class="onb-grid-4">
         ${ONB_GRADES.map(g => `<button type="button" class="onb-tile" data-act="onbGrade" data-grade="${g.id}" aria-pressed="${p.grade === g.id}">
           <strong>${g.title}</strong>
-          <small>${g.age}</small>
-          <small>${g.note}</small>
         </button>`).join('')}
       </div>`;
   } else if (onboardingStep === 2) {
@@ -1236,7 +1240,7 @@ function renderOnboarding() {
         ${mascotArt('')}
         <div>
           <h1>Как ты любишь отдыхать?</h1>
-          <p>Отдых — законная часть плана! Выбери до 2 занятий, и я добавлю их в привычки.</p>
+          <p>Отдых — законная часть плана! Выбери сколько угодно занятий, и я добавлю их в привычки.</p>
         </div>
       </div>
       <span class="onb-label">Твои любимые занятия:</span>
@@ -1256,7 +1260,7 @@ function renderOnboarding() {
           <p>Он будет встречать тебя на полях дневника и помогать с первым шагом.</p>
         </div>
       </div>
-      <div class="onb-grid-3">
+      <div class="onb-grid-4">
         ${Object.values(MASCOTS).map(x => `<button type="button" class="onb-tile mascot-tile" data-act="onbMascot" data-mtype="${x.id}" aria-pressed="${m.type === x.id}">
           <span aria-hidden="true" class="art ${x.artClass}"></span>
           <strong>${x.label}</strong>
@@ -1295,13 +1299,6 @@ function renderOnboarding() {
         ${onboardingStep > 1 ? btn('onbBack', '← Назад', 'secondary') : '<span></span>'}
         ${btn('onbNext', nextLabel, 'primary')}
       </div>
-    </div>
-    <div class="onb-principles" aria-label="Принципы Дона Норманна">
-      <span class="onb-principle-tag">1 вопрос на экран</span>
-      <span class="onb-principle-tag">Заметные карточки</span>
-      <span class="onb-principle-tag">Понятный прогресс</span>
-      <span class="onb-principle-tag">Защита от ошибок</span>
-      <span class="onb-principle-tag">Мгновенный отклик</span>
     </div>`;
 }
 
@@ -2163,10 +2160,8 @@ document.addEventListener('click', e => {
       const list = state.profile.interests;
       if (list.includes(iid)) {
         state.profile.interests = list.filter(x => x !== iid);
-      } else if (list.length < 2) {
-        state.profile.interests = [...list, iid];
       } else {
-        state.profile.interests = [list[1], iid];
+        state.profile.interests = [...list, iid];
       }
       onboardingError = '';
       renderAll();
