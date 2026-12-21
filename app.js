@@ -345,6 +345,7 @@ function makeSeed() {
       `habit:move:${todayKey()}`
     ],
     dailyTaskRewards: {},
+    classAssignments: [],
     skillLog: [
       { id: 'l1', text: 'Прошёл урок «Что важно сегодня?»', delta: '+4', time: 'Вчера' },
       { id: 'l2', text: 'Разбил поделку на 3 шага', delta: '+2', time: 'Сегодня' },
@@ -422,6 +423,7 @@ function sanitizeState(raw) {
   s.reminders = Array.isArray(raw.reminders) ? [...new Set(raw.reminders.filter(n => Number.isInteger(n) && n >= 0 && n < LESSONS.length))] : [];
   s.rewardedKeys = Array.isArray(raw.rewardedKeys) ? [...new Set(raw.rewardedKeys.filter(x => typeof x === 'string'))].slice(-300) : seed.rewardedKeys;
   s.dailyTaskRewards = (raw.dailyTaskRewards && typeof raw.dailyTaskRewards === 'object') ? raw.dailyTaskRewards : {};
+  s.classAssignments = Array.isArray(raw.classAssignments) ? raw.classAssignments.filter(a => a && typeof a.title === 'string').slice(0, 20) : [];
   s.skillLog = Array.isArray(raw.skillLog) ? raw.skillLog.filter(l => l && typeof l.text === 'string').slice(0, 30) : seed.skillLog;
   s.skillBase = clampInt(raw.skillBase, 0, MONTHLY_TARGET, seed.skillBase);
 
@@ -1159,6 +1161,36 @@ function renderTeacherBoard() {
       <div class="skill-log" style="margin-top:14px">
         ${state.skillLog.slice(0, 5).map(l => `<div class="skill-log-item"><span>${esc(l.text)}</span><b>${esc(l.delta)} 💎</b></div>`).join('')}
       </div>
+    </div>
+
+    <div class="t-card">
+      <div class="t-head">
+        <h2>Выдать задание ученику</h2>
+      </div>
+      <form id="teacherAssignForm" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end">
+        <label class="field" style="margin:0">Ученик
+          <select name="student">
+            <option value="current">${esc(state.profile.childName || 'Даня Б.')} (текущий)</option>
+            <option value="Соня М.">Соня М.</option>
+            <option value="Артём К.">Артём К.</option>
+            <option value="Миша В.">Миша В.</option>
+          </select>
+        </label>
+        <label class="field" style="margin:0;grid-column:span 2">Задание
+          <input name="title" required minlength="3" maxlength="60" placeholder="Например, прочитать 2 страницы">
+        </label>
+        <label class="field" style="margin:0">День
+          <select name="day">${DAY_SHORT.map((d, i) => `<option value="${i}" ${i === TODAY_IDX ? 'selected' : ''}>${dayLabel(i)}</option>`).join('')}</select>
+        </label>
+        <label class="field" style="margin:0">Приоритет
+          <select name="group">${GROUPS.map((g, i) => `<option value="${i}" ${i === 0 ? 'selected' : ''}>${g}</option>`).join('')}</select>
+        </label>
+        <label class="field" style="margin:0">Минуты
+          <input name="minutes" type="number" min="1" max="180" value="15">
+        </label>
+        <button type="submit" class="primary" style="min-height:44px">Выдать задание</button>
+      </form>
+      ${state.classAssignments.length ? `<div class="skill-log" style="margin-top:12px">${state.classAssignments.slice(0, 5).map(a => `<div class="skill-log-item"><span><b>${esc(a.student)}:</b> ${esc(a.title)} <small class="small">(${esc(dayLabel(a.day))} · ${a.minutes} мин)</small></span><b>${a.isCurrent ? 'В дневнике ✓' : 'Отправлено'}</b></div>`).join('')}</div>` : ''}
     </div>
 
     <div class="t-card half">
@@ -2703,6 +2735,39 @@ document.addEventListener('submit', e => {
     state.proctor.helpRequested = false;
     persistAndRender();
     toast(r ? 'Уточнение отправлено ученику!' : 'Уточнение очищено');
+    return;
+  }
+  if (f.id === 'teacherAssignForm') {
+    const student = String(fd.get('student') || 'current');
+    const title = String(fd.get('title') || '').trim().replace(/\s+/g, ' ');
+    if (!hasMeaningfulText(title, 3, 2)) {
+      toast('Напиши понятное задание (от 3 символов)');
+      return;
+    }
+    const day = clampInt(fd.get('day'), 0, 6, TODAY_IDX);
+    const group = clampInt(fd.get('group'), 0, 2, 0);
+    const minutes = clampInt(fd.get('minutes'), 1, 180, 15);
+    const isCurrent = student === 'current';
+    if (isCurrent) {
+      state.tasks.unshift({
+        id: uid('tt'),
+        name: title,
+        hint: 'Задание от педагога',
+        reason: 'Выдано в кабинете педагога',
+        minutes,
+        group,
+        day,
+        icon: 'star',
+        done: false,
+        steps: []
+      });
+    }
+    const displayName = isCurrent ? (state.profile.childName || 'Даня Б.') : student;
+    state.classAssignments.unshift({ id: uid('ca'), student: displayName, title, day, minutes, isCurrent });
+    if (state.classAssignments.length > 20) state.classAssignments.length = 20;
+    selectedDay = day;
+    persistAndRender();
+    toast(isCurrent ? `Задание сразу появилось у ${displayName}!` : `Задание отправлено: ${displayName}`);
     return;
   }
 });
