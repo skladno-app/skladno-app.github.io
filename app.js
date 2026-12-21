@@ -105,6 +105,34 @@ const LESSONS = [
   }
 ];
 
+/* Onboarding profile options */
+const ONB_GRADES = [
+  { id: 1, title: '1 класс', age: '7 лет', note: 'Включу озвучку' },
+  { id: 2, title: '2 класс', age: '8 лет', note: 'Сам или с голосом' },
+  { id: 3, title: '3 класс', age: '9 лет', note: 'Пишу свой план' },
+  { id: 4, title: '4 класс', age: '10–11 лет', note: 'Полная свобода' }
+];
+const ONB_BLOCKERS = [
+  { id: 'start', emoji: '🚀', title: 'Трудно начать', desc: 'Дам 5-минутный первый шаг' },
+  { id: 'big', emoji: '🧩', title: 'Большая задача пугает', desc: 'Помогу разбить на части' },
+  { id: 'play', emoji: '🎮', title: 'Хочется поиграть', desc: 'Сначала шаг — потом игра' },
+  { id: 'tired', emoji: '😴', title: 'Быстро устаю', desc: 'Напомню про паузу и отдых' }
+];
+const ONB_TIMES = [
+  { id: 'after_school', emoji: '🎒', title: 'Сразу после школы' },
+  { id: 'afternoon', emoji: '🍪', title: 'После полдника' },
+  { id: 'evening', emoji: '🌇', title: 'До ужина' }
+];
+const ONB_INTERESTS = [
+  { id: 'draw', emoji: '🎨', title: 'Рисовать', habit: 'Порисовать 15 минут', icon: 'pencil' },
+  { id: 'sport', emoji: '⚽', title: 'Спорт', habit: 'Подвигаться после уроков', icon: 'move' },
+  { id: 'read', emoji: '📚', title: 'Читать', habit: 'Почитать любимую книгу', icon: 'book' },
+  { id: 'build', emoji: '🧩', title: 'Мастерить', habit: 'Собрать или смастерить', icon: 'star' },
+  { id: 'music', emoji: '🎵', title: 'Музыка', habit: 'Послушать музыку', icon: 'sun' },
+  { id: 'walk', emoji: '🌳', title: 'Гулять', habit: 'Погулять с друзьями', icon: 'leaf' }
+];
+const TIME_LABELS = { after_school: 'сразу после школы', afternoon: 'после полдника', evening: 'до ужина' };
+
 /* Anti-abuse limits */
 const MONTHLY_TARGET = 12;
 const MONTHLY_BONUS = 20;
@@ -217,6 +245,14 @@ function makeSeed() {
   const saturday = Math.max(TODAY_IDX, 5);
   return {
     mascot: { type: 'fox', name: 'Рыжик', theme: 'peach', autoSpeak: false, voiceName: '' },
+    profile: {
+      onboardingDone: false,
+      childName: '',
+      grade: 2,
+      blockers: ['start'],
+      bestTime: 'afternoon',
+      interests: ['draw']
+    },
     tasks: [
       {
         id: 'craft-base',
@@ -341,6 +377,16 @@ function sanitizeState(raw) {
     voiceName: (raw.mascot && typeof raw.mascot.voiceName === 'string') ? raw.mascot.voiceName.slice(0, 80) : ''
   };
 
+  const rp = raw.profile && typeof raw.profile === 'object' ? raw.profile : {};
+  s.profile = {
+    onboardingDone: Boolean(rp.onboardingDone),
+    childName: typeof rp.childName === 'string' ? rp.childName.trim().slice(0, 24) : '',
+    grade: clampInt(rp.grade, 1, 4, 2),
+    blockers: Array.isArray(rp.blockers) ? [...new Set(rp.blockers.filter(x => ONB_BLOCKERS.some(b => b.id === x)))] : ['start'],
+    bestTime: ONB_TIMES.some(t => t.id === rp.bestTime) ? rp.bestTime : 'afternoon',
+    interests: Array.isArray(rp.interests) ? [...new Set(rp.interests.filter(x => ONB_INTERESTS.some(i => i.id === x)))].slice(0, 2) : ['draw']
+  };
+
   s.tasks = Array.isArray(raw.tasks) ? raw.tasks.filter(t => t && typeof t.id === 'string' && typeof t.name === 'string').map(t => ({
     id: t.id,
     name: String(t.name).slice(0, 60),
@@ -401,7 +447,9 @@ function sanitizeState(raw) {
 
 let state = loadState();
 let activePage = 0;
-let mode = 'overview'; // overview | single | teacher
+let mode = state.profile && state.profile.onboardingDone ? 'overview' : 'onboarding'; // onboarding | overview | single | teacher
+let onboardingStep = 1;
+let onboardingError = '';
 let selectedDay = TODAY_IDX;
 let toastTimer = null;
 let modalView = null;
@@ -428,6 +476,7 @@ let timerState = {
   intervalId: null
 };
 
+const onbScreen = document.querySelector('#onboarding-screen');
 const board = document.querySelector('#board');
 const teacherBoard = document.querySelector('#teacher-board');
 const dlg = document.querySelector('#sheet');
@@ -848,10 +897,25 @@ function todayPage() {
     ? `Привет! Я ${state.mascot.name}. С чего начнём? Может, с «${t.name}»?`
     : `Привет! Я ${state.mascot.name}. На сегодня всё готово — можно отдохнуть!`;
 
-  return `${intro(0, dayFullLabel(TODAY_IDX))}
+  const childHi = state.profile.childName ? `Привет, ${esc(state.profile.childName)}!` : 'С чего<br>начнём?';
+  const profileSub = state.profile.childName
+    ? `${state.profile.grade} класс · ${TIME_LABELS[state.profile.bestTime] || 'после полдника'}`
+    : dayFullLabel(TODAY_IDX);
+  const blockerTipMap = {
+    start: 'Начнём всего с 5 минут',
+    big: 'Большое дело — по шагам',
+    play: 'Сначала 1 шаг — потом игра',
+    tired: 'Обязательно оставим паузу'
+  };
+  const firstBlocker = state.profile.blockers && state.profile.blockers[0];
+  const signedLine = firstBlocker && state.profile.childName
+    ? `${esc(mascotMeta().label)} ${esc(state.mascot.name)} · ${blockerTipMap[firstBlocker] || ''}`
+    : `Твой ${esc(mascotMeta().label.toLowerCase())} ${esc(state.mascot.name)}`;
+
+  return `${intro(0, profileSub)}
     <div class="scene greeting taped">
-      <span class="signed">Твой ${esc(mascotMeta().label.toLowerCase())} ${esc(state.mascot.name)}</span>
-      <h2>С чего<br>начнём?</h2>
+      <span class="signed">${signedLine}</span>
+      <h2>${childHi}</h2>
       <div class="greeting-actions">
         ${btn('buddy', `Спросить ${icon('arrow')}`, 'ask-pill')}
         ${btn('speak', icon('speaker'), 'mascot-mini-btn icon-only', attr('text', greetText) + attr('clip', `greet_${state.mascot.type}`) + ' title="Послушать приветствие" aria-label="Озвучить приветствие"')}
@@ -1023,7 +1087,11 @@ function renderTeacherBoard() {
   const statusClass = state.proctor.approved ? 'live' : state.proctor.helpRequested ? 'help' : state.proctor.studentAnswer ? 'live' : 'wait';
   const statusLabel = state.proctor.approved ? 'Зачтено (+5 💎)' : state.proctor.helpRequested ? 'Просит пояснить вопрос' : state.proctor.studentAnswer ? 'Ответ отправлен' : 'Ожидание ответа';
 
+  const studentName = state.profile.childName ? `${state.profile.childName} (${state.profile.grade} кл.)` : 'Даня Б. (текущий профиль из приложения)';
+  const blockerLabels = (state.profile.blockers || []).map(id => (ONB_BLOCKERS.find(b => b.id === id) || {}).title).filter(Boolean);
   const skillTags = [
+    `Класс: ${state.profile.grade}`,
+    ...blockerLabels.map(t => `Фокус: ${t}`),
     doneCount > 0 ? `Завершено дел: ${doneCount}` : 'Готов начать',
     `Подшагов в плане: ${totalSteps}`,
     `Уроков: ${state.completedLessons.length}/${LESSONS.length}`,
@@ -1056,7 +1124,7 @@ function renderTeacherBoard() {
         <h2>Монитор прокторинга (живая синхронизация)</h2>
         <span class="status-pill ${statusClass}">${esc(statusLabel)}</span>
       </div>
-      <p class="small"><b>Ученик:</b> Даня Б. (текущий профиль из приложения). Откройте проверку в «Уроки → Проверка с педагогом» и отправьте развёрнутый ответ — он сразу появится здесь (работает и между вкладками браузера).</p>
+      <p class="small"><b>Ученик:</b> ${esc(studentName)}. Откройте проверку в «Уроки → Проверка с педагогом» и отправьте развёрнутый ответ — он сразу появится здесь (работает и между вкладками браузера).</p>
       <div class="t-answer-box">
         <span class="small"><b>Задание по кадру из урока:</b> ${esc(state.proctor.question)}</span>
         <q>${state.proctor.studentAnswer ? esc(state.proctor.studentAnswer) : 'Пока ученик ещё не отправил ответ…'}</q>
@@ -1090,7 +1158,7 @@ function renderTeacherBoard() {
       <table class="class-table">
         <thead><tr><th>Ученик</th><th>Уроки</th><th>Статус проверки</th></tr></thead>
         <tbody>
-          <tr><td><b>Даня Б. (вы)</b></td><td>${state.completedLessons.length}/4</td><td><span class="status-pill ${statusClass}">${esc(statusLabel)}</span></td></tr>
+          <tr><td><b>${esc(state.profile.childName || 'Даня Б.')} (вы)</b></td><td>${state.completedLessons.length}/4</td><td><span class="status-pill ${statusClass}">${esc(statusLabel)}</span></td></tr>
           <tr><td>Соня М.</td><td>4/4</td><td><span class="status-pill live">Зачтено</span></td></tr>
           <tr><td>Артём К.</td><td>3/4</td><td><span class="status-pill wait">Отвечает</span></td></tr>
           <tr><td>Миша В.</td><td>2/4</td><td><span class="status-pill help">Попросил помощь</span></td></tr>
@@ -1111,12 +1179,168 @@ function renderTeacherBoard() {
   </div>`;
 }
 
+/* ---------- Onboarding / Registration (Don Norman Design) ---------- */
+function renderOnboarding() {
+  if (!onbScreen) return;
+  const p = state.profile;
+  const m = state.mascot;
+  const segs = [1, 2, 3, 4].map(i => `<span class="onb-seg ${i < onboardingStep ? 'done' : i === onboardingStep ? 'now' : ''}"></span>`).join('');
+  let body = '';
+
+  if (onboardingStep === 1) {
+    body = `<div class="onb-head">
+        ${mascotArt('')}
+        <div>
+          <h1>Привет! Создадим твой дневник</h1>
+          <p>Ответь на 4 коротких вопроса — мы настроим «Складно» под тебя.</p>
+        </div>
+      </div>
+      <label class="onb-label" for="onb-name-inp">1. Как тебя зовут?</label>
+      <div class="onb-name-row">
+        <input id="onb-name-inp" name="childName" maxlength="24" placeholder="Например, Соня или Артём" value="${esc(p.childName)}" autocomplete="given-name">
+        <button type="button" class="mic-btn" data-act="mic" data-target="onb-name-inp" aria-label="Сказать имя голосом">${icon('mic')}</button>
+      </div>
+      ${onboardingError ? `<div class="onb-error">${esc(onboardingError)}</div>` : ''}
+      <span class="onb-label">2. В каком ты классе?</span>
+      <div class="onb-grid-4">
+        ${ONB_GRADES.map(g => `<button type="button" class="onb-tile" data-act="onbGrade" data-grade="${g.id}" aria-pressed="${p.grade === g.id}">
+          <strong>${g.title}</strong>
+          <small>${g.age}</small>
+          <small>${g.note}</small>
+        </button>`).join('')}
+      </div>`;
+  } else if (onboardingStep === 2) {
+    body = `<div class="onb-head">
+        ${mascotArt('')}
+        <div>
+          <h1>Что обычно мешает начать?</h1>
+          <p>Так я пойму, какие подсказки помогут именно тебе${p.childName ? `, ${esc(p.childName)}` : ''}.</p>
+        </div>
+      </div>
+      <span class="onb-label">Выбери одно или несколько:</span>
+      <div class="onb-grid-2">
+        ${ONB_BLOCKERS.map(b => `<button type="button" class="onb-tile row-tile" data-act="onbBlocker" data-bid="${b.id}" aria-pressed="${p.blockers.includes(b.id)}">
+          <span class="tile-emoji">${b.emoji}</span>
+          <span><strong>${b.title}</strong><br><small>${b.desc}</small></span>
+        </button>`).join('')}
+      </div>
+      <span class="onb-label">Когда тебе удобнее делать дела?</span>
+      <div class="onb-grid-3">
+        ${ONB_TIMES.map(t => `<button type="button" class="onb-tile" data-act="onbTime" data-tid="${t.id}" aria-pressed="${p.bestTime === t.id}">
+          <span class="tile-emoji">${t.emoji}</span>
+          <strong>${t.title}</strong>
+        </button>`).join('')}
+      </div>`;
+  } else if (onboardingStep === 3) {
+    body = `<div class="onb-head">
+        ${mascotArt('')}
+        <div>
+          <h1>Как ты любишь отдыхать?</h1>
+          <p>Отдых — законная часть плана! Выбери до 2 занятий, и я добавлю их в привычки.</p>
+        </div>
+      </div>
+      <span class="onb-label">Твои любимые занятия:</span>
+      <div class="onb-grid-3">
+        ${ONB_INTERESTS.map(it => `<button type="button" class="onb-tile" data-act="onbInterest" data-iid="${it.id}" aria-pressed="${p.interests.includes(it.id)}">
+          <span class="tile-emoji">${it.emoji}</span>
+          <strong>${it.title}</strong>
+        </button>`).join('')}
+      </div>
+      ${onboardingError ? `<div class="onb-error">${esc(onboardingError)}</div>` : ''}`;
+  } else {
+    const pickedInterest = ONB_INTERESTS.find(it => p.interests.includes(it.id));
+    body = `<div class="onb-head">
+        ${mascotArt('')}
+        <div>
+          <h1>Выбери бумажного напарника</h1>
+          <p>Он будет встречать тебя на полях дневника и помогать с первым шагом.</p>
+        </div>
+      </div>
+      <div class="onb-grid-3">
+        ${Object.values(MASCOTS).map(x => `<button type="button" class="onb-tile mascot-tile" data-act="onbMascot" data-mtype="${x.id}" aria-pressed="${m.type === x.id}">
+          <span aria-hidden="true" class="art ${x.artClass}"></span>
+          <strong>${x.label}</strong>
+          <small>${x.defaultName}</small>
+        </button>`).join('')}
+      </div>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;margin-top:12px">
+        <label class="field" style="margin:0">Имя напарника
+          <input id="onb-mascot-name" maxlength="18" value="${esc(m.name)}" placeholder="Например, Рыжик">
+        </label>
+        ${btn('speak', `${icon('speaker')}Послушать`, 'secondary', attr('text', `Привет! Я ${m.name}!`) + attr('clip', `demo_${m.type}`) + ' style="min-height:44px"')}
+      </div>
+      <div class="field" style="margin-top:10px"><span>Цвет карточки</span>
+        <div class="theme-row">
+          ${ALLOWED_THEMES.map(th => `<button type="button" class="swatch sw-${th}" data-act="onbTheme" data-theme="${th}" aria-pressed="${m.theme === th}" aria-label="Тема ${th}"></button>`).join('')}
+        </div>
+      </div>
+      <div class="onb-preview">
+        <div class="onb-preview-text">
+          <strong>Привет, ${esc(p.childName || 'друг')}!</strong>
+          <small>${p.grade} класс · ${esc(mascotMeta().label)} ${esc(m.name)}${pickedInterest ? ` · отдых: ${esc(pickedInterest.title.toLowerCase())}` : ''}</small>
+        </div>
+        ${mascotArt('')}
+      </div>`;
+  }
+
+  const nextLabel = onboardingStep < 4 ? `Дальше ${icon('arrow')}` : `Открыть мой дневник ${icon('check')}`;
+  onbScreen.innerHTML = `<div class="onb-shell">
+      <div class="onb-topbar">
+        <span class="onb-step-label">Шаг ${onboardingStep} из 4 · Знакомство</span>
+        ${btn('onbSkip', 'Пропустить (демо)', 'onb-skip')}
+      </div>
+      <div class="onb-progress" aria-label="Прогресс анкеты">${segs}</div>
+      ${body}
+      <div class="onb-footer">
+        ${onboardingStep > 1 ? btn('onbBack', '← Назад', 'secondary') : '<span></span>'}
+        ${btn('onbNext', nextLabel, 'primary')}
+      </div>
+    </div>
+    <div class="onb-principles" aria-label="Принципы Дона Норманна">
+      <span class="onb-principle-tag">1 вопрос на экран</span>
+      <span class="onb-principle-tag">Заметные карточки</span>
+      <span class="onb-principle-tag">Понятный прогресс</span>
+      <span class="onb-principle-tag">Защита от ошибок</span>
+      <span class="onb-principle-tag">Мгновенный отклик</span>
+    </div>`;
+}
+
+function finishOnboarding() {
+  const p = state.profile;
+  p.onboardingDone = true;
+  if (p.grade === 1) state.mascot.autoSpeak = true;
+  // Add personalized rest habit from questionnaire (deduplicated)
+  p.interests.forEach(iid => {
+    const it = ONB_INTERESTS.find(x => x.id === iid);
+    if (!it) return;
+    if (!state.habits.some(h => h.name.toLowerCase() === it.habit.toLowerCase()) && state.habits.length < MAX_HABITS) {
+      state.habits.unshift({ id: uid('rest'), name: it.habit, icon: it.icon, color: 'peach', marks: [] });
+    }
+  });
+  // Keep habit list tidy for Today view
+  if (state.habits.length > 4) state.habits = state.habits.slice(0, 4);
+  mode = 'overview';
+  activePage = 0;
+  onboardingError = '';
+  celebrate();
+  persistAndRender();
+  toast(`Дневник готов! Привет, ${p.childName || 'друг'}!`);
+}
+
 /* ---------- Core Render ---------- */
 function renderAll() {
   applyTheme();
   document.querySelectorAll('.view-switch button').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.act === mode));
   });
+  if (mode === 'onboarding') {
+    if (onbScreen) onbScreen.hidden = false;
+    board.hidden = true;
+    teacherBoard.hidden = true;
+    renderOnboarding();
+    return;
+  }
+  if (onbScreen) onbScreen.hidden = true;
   if (mode === 'teacher') {
     board.hidden = true;
     teacherBoard.hidden = false;
@@ -1815,6 +2039,11 @@ document.addEventListener('keydown', e => {
     const addBtn = contents.querySelector('button[data-act="addStep"]');
     if (addBtn) addBtn.click();
   }
+  if (e.key === 'Enter' && e.target && (e.target.id === 'onb-name-inp' || e.target.id === 'onb-mascot-name')) {
+    e.preventDefault();
+    const nextBtn = onbScreen && onbScreen.querySelector('button[data-act="onbNext"]');
+    if (nextBtn) nextBtn.click();
+  }
 });
 
 /* ---------- Event Delegation ---------- */
@@ -1882,9 +2111,131 @@ document.addEventListener('click', e => {
       openMascotPicker(nameInp ? nameInp.value : null, speakInp ? speakInp.checked : null);
       break;
     }
+    case 'openOnboarding':
+      closeModal();
+      onboardingStep = 1;
+      onboardingError = '';
+      mode = 'onboarding';
+      renderAll();
+      window.scrollTo(0, 0);
+      break;
+    case 'onbSkip':
+      state.profile.onboardingDone = true;
+      mode = 'overview';
+      onboardingError = '';
+      persistAndRender();
+      toast('Демо-режим открыт — анкету можно пройти через кнопку «Анкета»');
+      break;
+    case 'onbBack':
+      onboardingError = '';
+      if (onboardingStep > 1) onboardingStep -= 1;
+      renderAll();
+      break;
+    case 'onbGrade': {
+      const inp = onbScreen && onbScreen.querySelector('#onb-name-inp');
+      if (inp) state.profile.childName = inp.value.trim().slice(0, 24);
+      state.profile.grade = clampInt(d.grade, 1, 4, 2);
+      if (state.profile.grade === 1) state.mascot.autoSpeak = true;
+      renderAll();
+      break;
+    }
+    case 'onbBlocker': {
+      const bid = d.bid;
+      if (!ONB_BLOCKERS.some(x => x.id === bid)) break;
+      const list = state.profile.blockers;
+      if (list.includes(bid)) {
+        if (list.length > 1) state.profile.blockers = list.filter(x => x !== bid);
+      } else {
+        state.profile.blockers = [...list, bid];
+      }
+      renderAll();
+      break;
+    }
+    case 'onbTime':
+      if (ONB_TIMES.some(x => x.id === d.tid)) {
+        state.profile.bestTime = d.tid;
+        renderAll();
+      }
+      break;
+    case 'onbInterest': {
+      const iid = d.iid;
+      if (!ONB_INTERESTS.some(x => x.id === iid)) break;
+      const list = state.profile.interests;
+      if (list.includes(iid)) {
+        state.profile.interests = list.filter(x => x !== iid);
+      } else if (list.length < 2) {
+        state.profile.interests = [...list, iid];
+      } else {
+        state.profile.interests = [list[1], iid];
+      }
+      onboardingError = '';
+      renderAll();
+      break;
+    }
+    case 'onbMascot': {
+      const m = MASCOTS[d.mtype];
+      if (!m) break;
+      const mInp = onbScreen && onbScreen.querySelector('#onb-mascot-name');
+      const oldDef = MASCOTS[state.mascot.type]?.defaultName;
+      const typed = mInp ? mInp.value.trim() : state.mascot.name;
+      state.mascot.type = m.id;
+      state.mascot.theme = m.theme;
+      state.mascot.name = (typed && typed !== oldDef) ? typed : m.defaultName;
+      renderAll();
+      break;
+    }
+    case 'onbTheme': {
+      if (!ALLOWED_THEMES.includes(d.theme)) break;
+      const mInp = onbScreen && onbScreen.querySelector('#onb-mascot-name');
+      if (mInp && mInp.value.trim()) state.mascot.name = mInp.value.trim().slice(0, 18);
+      state.mascot.theme = d.theme;
+      renderAll();
+      break;
+    }
+    case 'onbNext': {
+      if (onboardingStep === 1) {
+        const inp = onbScreen && onbScreen.querySelector('#onb-name-inp');
+        const val = inp ? inp.value.trim().replace(/\s+/g, ' ') : state.profile.childName;
+        if (!hasMeaningfulText(val, 2, 2)) {
+          onboardingError = 'Напиши своё имя (минимум 2 буквы) — так маскот сможет обращаться к тебе!';
+          renderAll();
+          const ni = onbScreen && onbScreen.querySelector('#onb-name-inp');
+          if (ni) ni.focus();
+          break;
+        }
+        state.profile.childName = val.slice(0, 24);
+        onboardingError = '';
+        onboardingStep = 2;
+        saveState();
+        renderAll();
+      } else if (onboardingStep === 2) {
+        onboardingError = '';
+        onboardingStep = 3;
+        saveState();
+        renderAll();
+      } else if (onboardingStep === 3) {
+        if (!state.profile.interests.length) {
+          onboardingError = 'Выбери хотя бы одно любимое занятие для отдыха!';
+          renderAll();
+          break;
+        }
+        onboardingError = '';
+        onboardingStep = 4;
+        saveState();
+        renderAll();
+      } else {
+        const mInp = onbScreen && onbScreen.querySelector('#onb-mascot-name');
+        const nm = mInp ? mInp.value.trim() : state.mascot.name;
+        if (hasMeaningfulText(nm, 2, 1)) state.mascot.name = nm.slice(0, 18);
+        finishOnboarding();
+      }
+      break;
+    }
     case 'resetDemo':
       stopTimerInterval();
       state = makeSeed();
+      state.profile.onboardingDone = true;
+      mode = 'overview';
       selectedDay = TODAY_IDX;
       persistAndRender();
       toast('Демо-данные сброшены');

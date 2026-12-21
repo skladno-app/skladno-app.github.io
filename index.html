@@ -30,6 +30,10 @@
       </div>
 
       <div class="desk-actions">
+        <button type="button" class="chip-btn subtle" data-act="openOnboarding" title="Открыть регистрацию и анкету">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>
+          <span>Анкета</span>
+        </button>
         <button type="button" class="chip-btn" data-act="mascotPicker" title="Выбрать маскота">
           <span class="chip-avatar" id="desk-mascot-icon"></span>
           <span id="desk-mascot-name">Рыжик</span>
@@ -42,6 +46,7 @@
     </div>
   </header>
 
+  <section id="onboarding-screen" aria-label="Знакомство и анкета" hidden></section>
   <main id="board" aria-label="Приложение Складно"></main>
   <section id="teacher-board" aria-label="Кабинет педагога" hidden></section>
 
